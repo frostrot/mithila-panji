@@ -9,7 +9,7 @@
     worker.postMessage({ site: SITE }); return worker
   }
   window.ASK = u => {
-    const ready = u.match(/^\/api\/(stats|browse|featured)$/)
+    const ready = u.match(/^\/api\/(stats|browse|featured|places)$/)
     if (ready) return fetch(`${dir}${ready[1]}.json`).then(r => r.ok ? r.json() : Promise.reject(r.status))
     return new Promise((yes, no) => { const id = ++n; waiting.set(id, [yes, no]); start().postMessage({ id, u }) })
   }

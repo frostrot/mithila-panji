@@ -53,21 +53,33 @@ async function showSource(at, title, a, b) { const body = el('div', { className:
 const srcBtn = (title, books, a, b) => el('button', { className: 'srcb', type: 'button', onclick(e) { e.preventDefault(); e.stopPropagation(); showSource(this, title, a, b) } }, nBooks(books || []))
 
 /* ---------- home ---------- */
+/* the painting is only needed here, so its file is only fetched here */
+const paint = () => window.painting ? Promise.resolve() : new Promise((ok, no) => document.head.append(el('script', { src: full('/web/art.js'), onload: ok, onerror: no })))
 async function home(me) {
   document.title = 'Mithila Panji'; const form = el('form', { className: 'find', role: 'search' }), art = el('div', { className: 'art' }), tag = el('p', { className: 'tag', role: 'status' }), nums = el('p', { className: 'nums' })
-  main.replaceChildren(el('section', { className: 'hero' }, el('div', { className: 'say' }, el('h1', {}, 'Find your family in the Panji of Mithila'), el('p', {}, 'Search an ancestor, then walk through parents, children and marriages.'), form,
+  main.replaceChildren(el('section', { className: 'hero' }, el('div', { className: 'say' }, el('p', { className: 'tir', lang: 'mai-Tirh', ariaLabel: 'Mithila, in Tirhuta script' }, '𑒧𑒱𑒟𑒱𑒪𑒰'), el('h1', {}, 'Find your family in the Panji of Mithila'), el('p', {}, 'Search an ancestor, then walk through parents, children and marriages.'), form,
     el('div', { className: 'try' }, (window.SITE?.examples || ['Shubhankar', 'Ramchandra son of Gopal', 'यदुनाथ']).map(q => el('a', { href: '/search?' + new URLSearchParams({ q }) }, q))), nums), art))
   finder(form)
-  const [s, f] = await Promise.all([get('/api/stats'), get('/api/featured').catch(() => null)]); if (me != turn) return
+  const [s, f] = await Promise.all([get('/api/stats'), get('/api/featured').catch(() => null), paint()]); if (me != turn) return
   nums.textContent = `${num(s.people)} people${s.marriages ? ` and ${num(s.marriages)} marriages` : ''}, each with its source.`
-  if (f?.nodes.length) { const root = f.nodes.find(n => n.id == f.root), idle = `The family of ${root.roman}. Each leaf is a person.`; tag.textContent = idle; art.append(paintedTree(f, { pick: id => nav(url(id)), name: n => tag.textContent = n ? `${n.roman} · ${n.name}` : idle }), tag) }
+  if (f?.nodes.length) { const root = f.nodes.find(n => n.id == f.root), idle = `The family of ${root.roman}. Each leaf is a person.`; tag.textContent = idle; art.append(painting(f, { pick: id => nav(url(id)), name: n => tag.textContent = n ? `${n.roman} · ${n.name}` : idle }), tag) }
 }
 const browse = async () => facets ??= await get('/api/browse')
 const bars = (k, rows) => { const top = Math.max(...rows.map(r => r.people), 1); return rows.filter(r => r.people).map(r => el('a', { href: `/search?${k}=${encodeURIComponent(r.id)}` }, el('span', {}, el('b', {}, r.roman), el('span', { className: 'dim' }, num(r.people))), el('i', { style: `width:${Math.max(2, r.people / top * 100)}%` }))) }
 const LISTS = { mool: ['Mools', 'The ancestral village of a lineage. Choose one to see everyone recorded in it.'], gotra: ['Gotras', 'The older clan that several mools belong to. Choose one to see everyone recorded in it.'] }
 async function groups(k, me) {
   document.title = `${LISTS[k][0]} · Mithila Panji`; await browse(); if (me != turn) return
-  main.replaceChildren(el('section', { className: 'band' }, el('h2', {}, LISTS[k][0]), el('p', { className: 'dim' }, LISTS[k][1]), el('div', { className: 'mools' }, bars(k, facets[k]))))
+  main.replaceChildren(el('section', { className: 'band' }, el('h2', {}, LISTS[k][0]), el('p', { className: 'dim' }, LISTS[k][1]), el('div', { className: 'mools' }, bars(k, facets[k]))), k == 'mool' && clans(await get('/api/places').catch(() => null)) || '')
+}
+/* Karna Kayastha mools: we have the names of the clans, and no family records yet */
+const clans = r => r?.clans.length ? el('section', { className: 'band clans' }, el('h2', {}, 'Karna Kayastha mools'), el('p', { className: 'dim' }, `${num(r.clans.reduce((n, c) => n + c.mools.length, 0))} mools in ${r.clans.length} gotras. Their family records are not here yet.`), r.clans.map(c => el('details', {}, el('summary', {}, el('b', {}, c.roman), el('span', { className: 'dim' }, many(c.mools.length, 'mool', 'mools'))), el('p', { className: 'dim' }, `Pravara: ${c.pravara}`), el('ul', {}, c.mools.map(m => el('li', {}, m.roman, ' ', el('span', { className: 'deva' }, m.name), m.other && el('small', { className: 'dim' }, ` also ${m.other}`))))))) : null
+async function villages(me) {
+  document.title = 'Villages · Mithila Panji'; const { villages: all } = await get('/api/places'); if (me != turn) return; let shown = 90
+  const find = el('input', { type: 'search', placeholder: 'Village, mool or district', ariaLabel: 'Find a village', autocomplete: 'off' }), list = el('div', { className: 'places' }), count = el('p', { className: 'dim', role: 'status' }), more = el('button', { className: 'btn' }, 'Show more villages')
+  const row = v => { const inside = [el('b', {}, v.roman), v.name && el('span', { className: 'deva' }, v.name), v.unverified && el('em', { className: 'led' }, 'Unverified'), el('small', { className: 'dim' }, [v.people && many(v.people, 'person', 'people'), v.mools, v.district && [...new Set([v.block, v.district])].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || 'Named in a list')]; return v.people ? el('a', { href: '/search?place=' + encodeURIComponent(v.name || v.roman) }, inside) : el('div', {}, inside) }
+  const draw = () => { const q = find.value.trim().toLowerCase(), rows = q ? all.filter(v => [v.roman, v.name, v.mools, v.district, v.block].some(x => x?.toLowerCase().includes(q))) : all; count.textContent = many(rows.length, 'village', 'villages'); list.replaceChildren(...rows.slice(0, shown).map(row)); more.hidden = rows.length <= shown }
+  find.oninput = () => { shown = 90; draw() }; more.onclick = () => { shown += 180; draw() }; draw()
+  main.replaceChildren(el('section', { className: 'band' }, el('h2', {}, 'Villages'), el('p', { className: 'dim' }, 'Where families lived, with the mools found there. Districts are as the source gives them. Darbhanga once covered far more than it does today.'), el('div', { className: 'box findplace' }, find), count, list, more))
 }
 
 /* ---------- results ---------- */
@@ -106,7 +118,7 @@ async function results(me) {
   const gotra = menu('gotra', 'Gotra', a.get('gotra'), () => load()), mool = menu('mool', 'Mool', a.get('mool'), () => load()), village = el('input', { value: a.get('place') || '', autocomplete: 'off', oninput: soon }), up = lineBox(a.getAll('line').length ? a.getAll('line') : [a.get('father') || ''], soon)
   const clear = el('button', { type: 'button', className: 'more', onclick: () => nav('/search?' + new URLSearchParams({ q: q0 })) }, 'Clear filters')
   gotra.draw(facets.gotra); mool.draw(facets.mool)
-  const f = el('form', { className: 'filters', ariaLabel: 'Narrow the results', onsubmit: e => { e.preventDefault(); load() } }, el('div', { className: 'pick' }, gotra.box, mool.box, el('label', {}, 'Village', village), clear), up.row)
+  const f = el('form', { className: 'filters', ariaLabel: 'Narrow the results', onsubmit: e => { e.preventDefault(); load() } }, gotra.box, mool.box, el('label', {}, 'Village', village), up.row, clear)
   main.replaceChildren(el('div', { className: 'res' }, head, count, f, near, out, more))
   const part = (r, n, two) => el('h2', { className: 'part' }, two ? `${n == r.asked ? `All ${n}` : `${n} of your ${r.asked}`} names, if two entries for ${two} mean the same man` : n == r.asked ? `All ${n} names, in this order` : `${n} of your ${r.asked} names, in this order`)
   async function load(add) {
@@ -146,17 +158,18 @@ function details(p) {
   const T = { Family: () => kin.length ? kin : [el('p', { className: 'dim', style: 'padding:14px 0' }, 'This entry names no relatives.')], Sources: () => { const box = el('div', {}, el('p', { className: 'dim' }, 'Looking it up…')); ask(p.id).then(e => box.replaceChildren(placesList(e, 4), ...(p.matches.length ? [group('May be the same person', p.matches)] : []))).catch(() => box.replaceChildren('The sources could not be loaded.')); return [box] } }
   const tabs = el('div', { className: 'tabs', role: 'tablist' }), show = t => { details.tab = t; body.replaceChildren(...T[t]().filter(Boolean)); for (const b of tabs.children) b.ariaSelected = String(b.dataset.t == t) }
   tabs.append(...Object.keys(T).map(t => { const b = el('button', { role: 'tab', onclick: () => show(t) }, t == 'Sources' ? `Sources (${p.places})` : t); b.dataset.t = t; return b })); show(details.tab || 'Family')
-  const facts = [['Mool', both(p.mool_roman, p.mool) + (p.mool_inferred ? ', likely' : '')], ['Gotra', both(p.gotra_roman, p.gotra)], ['Village', p.place && p.place != p.mool && both(p.place_roman, p.place)], ['Occupation', p.occupation && both(p.occupation_english, p.occupation)], ['Education', p.education && both(p.education_english, p.education)], ['Title', p.titles], ['Also called', both(p.alias_roman, p.alias)], ['Also spelled', p.spelled?.length && p.spelled.map(x => both(x.roman, x.name)).join(', ')]].filter(x => x[1])
+  const lived = l => !l ? [] : l.kind == 'estimate' ? [['Born', `about ${Math.round(l.born / 10) * 10}`]] : [['Born', l.kind == 'reign' ? `about ${l.born}, worked out from his reign` : (l.give > 2 ? 'about ' : '') + l.born], ['Died', l.died], ['Dates from', [l.source, l.note].filter(Boolean).join('. ')]]
+  const facts = [...lived(p.life), ['Mool', both(p.mool_roman, p.mool) + (p.mool_inferred ? ', likely' : '')], ['Branch', p.branch && p.branch != p.mool && both(p.branch_roman, p.branch)], ['Gotra', both(p.gotra_roman, p.gotra)], ['Village', p.place && p.place != p.mool && both(p.place_roman, p.place)], ['Occupation', p.occupation && both(p.occupation_english, p.occupation)], ['Education', p.education && both(p.education_english, p.education)], ['Title', p.titles], ['Also called', both(p.alias_roman, p.alias)], ['Also spelled', p.spelled?.length && p.spelled.map(x => both(x.roman, x.name)).join(', ')]].filter(x => x[1])
   return el('div', { className: 'who' }, el('div', { className: 'top' }, leaf(p), el('div', {}, el('h1', {}, p.roman), p.name != p.roman && el('div', { className: 'deva' }, p.name))), el('dl', { className: 'facts' }, facts.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])), tabs, body)
 }
 
 /* ---------- where the books stop: carry the line on through another entry ---------- */
 const SAME = () => (new URLSearchParams(location.search).get('same') || '').split('~'), withSame = (id, a, b) => url(id) + '?' + new URLSearchParams({ same: a + '~' + b })
-const contList = (p, rows) => { const ul = el('div', { className: 'conts' }), draw = n => ul.replaceChildren(...rows.slice(0, n).map(x => el('a', { href: withSame(p.id, p.top.id, x.id) }, el('b', {}, `Son of ${x.line[0]}`), x.line.length > 1 && el('small', {}, `, son of ${x.line.slice(1).join(', son of ')}`))), ...(rows.length > n ? [el('button', { className: 'more', onclick: () => draw(999) }, `Show ${rows.length - n} more`)] : [])); draw(6); return ul }
-const contText = p => `The entry that names ${p.top.roman} does not give his father. ${p.continues.length > 1 ? `${p.continues.length} other entries name a man` : 'Another entry names a man'} of the same name and mool. If you know which is him, choose it to continue the tree.`
+const contList = (p, rows) => { const ul = el('div', { className: 'conts' }), draw = n => ul.replaceChildren(...rows.slice(0, n).map(x => el('a', { href: withSame(p.id, p.top.id, x.id) }, el('b', {}, `Son of ${x.line[0]}`), x.line.length > 1 && el('small', {}, `, son of ${x.line.slice(1).join(', son of ')}`), x.page_reference && el('em', { className: 'led' }, 'Page reference'))), ...(rows.length > n ? [el('button', { className: 'more', onclick: () => draw(999) }, `Show ${rows.length - n} more`)] : [])); draw(6); return ul }
+const contText = p => `The entry that names ${p.top.roman} does not give his father. ${p.continues.some(x => x.page_reference) ? 'The book has a page number beside the name, and it leads to the entry marked below. It is probably him, but not proven. ' : ''}${p.continues.length > 1 ? `${p.continues.length} other entries name a man` : 'Another entry names a man'} of the same name and mool. If you know which is him, choose it to continue the tree.`
 const bothPlaces = async (at, name, a, b) => { const body = el('div', { className: 'dim' }, 'Looking it up…'), box = openPop(at, [el('h3', {}, `Is this one ${name} or two?`), el('p', { className: 'dim' }, 'Two entries name him, and neither says they are the same man.'), body]); const e = await Promise.all([ask(a), ask(b)]).catch(() => null); if (popup != box) return; body.className = ''; body.replaceChildren(...(e ? e.flatMap((x, i) => [el('h4', {}, i ? 'Entry with his father' : 'Entry in this family'), placesList(x, 1)]) : ['The sources could not be loaded.'])) }
 function contBox(p, b) {
-  if (b) return el('section', { className: 'cont' }, el('h3', {}, `Continued past ${p.top.roman}, not proven`), el('p', {}, `The dashed line is right only if both entries mean the same ${p.top.roman}. The books do not say so.`), el('button', { className: 'more', onclick() { bothPlaces(this, p.top.roman, p.top.id, b.id) } }, 'Compare the two entries'), el('a', { className: 'undo', href: url(p.id) }, 'Undo'))
+  if (b) return el('section', { className: 'cont' }, el('h3', {}, `Continued past ${p.top.roman}, not proven`), el('p', {}, `The dashed line is right only if both entries mean the same ${p.top.roman}. ${b.page_reference ? 'A page number in the book leads there, but nothing else confirms it.' : 'The books do not say so.'}`), el('button', { className: 'more', onclick() { bothPlaces(this, p.top.roman, p.top.id, b.id) } }, 'Compare the two entries'), el('a', { className: 'undo', href: url(p.id) }, 'Undo'))
   return p.continues.length ? el('section', { className: 'cont' }, el('h3', {}, `The line stops at ${p.top.roman}`), el('p', {}, contText(p)), contList(p, p.continues)) : null
 }
 
@@ -200,7 +213,7 @@ function route() {
   document.body.className = at; main.className = at; if (!m) canvas = null; if (at != 'home') finder($('#topfind'), q.get('q') || '')
   for (const a of document.querySelectorAll('header nav a')) a.getAttribute('href') == full(path) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
   const oops = () => { if (me == turn) main.replaceChildren(el('div', { className: 'empty' }, el('h2', {}, 'This page could not load'), el('p', {}, window.ASK ? 'Please check your internet connection, then reload.' : 'Please check that the server is running, then reload.'))) }
-  if (m) person(m[1].split('/').map(decodeURIComponent).join('/'), me).catch(oops); else (path == '/mools' ? me => groups('mool', me) : path == '/gotras' ? me => groups('gotra', me) : at == 'home' ? home : results)(me).catch(oops)
+  if (m) person(m[1].split('/').map(decodeURIComponent).join('/'), me).catch(oops); else (path == '/mools' ? me => groups('mool', me) : path == '/gotras' ? me => groups('gotra', me) : path == '/villages' ? villages : at == 'home' ? home : results)(me).catch(oops)
 }
 function nav(to) { closePop(); history.pushState(0, '', full(to)); route(); scrollTo(0, 0) }
 addEventListener('popstate', () => { closePop(); route() })

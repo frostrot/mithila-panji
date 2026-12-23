@@ -6,6 +6,7 @@ Search the **Panji**, the family records of Mithila, and see each family as a tr
 
 - Search a name in English or Hindi letters. Small spelling differences are fine.
 - Click a person or a line in the tree to see where it was written.
+- Browse by mool, gotra or village.
 - Everything runs in your browser. What you search is not sent to us.
 
 This is a first version with 1,888 people. We hope to add much more, once the authors of the larger books give permission.
